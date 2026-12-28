@@ -719,34 +719,32 @@ function exportAccountPDF(rec) {
         `Fecha de Vencimiento: ${cleanPdfText(formatShortDate(rec.expiryDate) || rec.expiryDate || '-')}`
       ];
 
-  // Si la primera línea de la nota ya repite el nombre del servicio (o es un encabezado corto igual), la quitamos para no duplicarla
-  const firstUpper = (noteLines[0] || '').toUpperCase();
-  const serviceUpper = serviceName.toUpperCase();
-  if (
-    hasNotes &&
-    noteLines[0] &&
-    (firstUpper === serviceUpper ||
-      serviceUpper.startsWith(firstUpper + ' ') ||
-      firstUpper.startsWith(serviceUpper))
-  ) {
-    noteLines = noteLines.slice(1);
+  // Toma la primera línea escrita en Nota / Perfil / Correo como título centrado del recuadro
+  let boxCenteredLine = '';
+  if (hasNotes && noteLines.length > 0) {
+    const firstNonEmptyIdx = noteLines.findIndex((l) => l.length > 0);
+    if (firstNonEmptyIdx !== -1) {
+      boxCenteredLine = noteLines[firstNonEmptyIdx].toUpperCase();
+      noteLines = noteLines.slice(firstNonEmptyIdx + 1);
+      while (noteLines.length && noteLines[0] === '') {
+        noteLines.shift();
+      }
+    }
+  } else {
+    boxCenteredLine = serviceName.toUpperCase();
   }
 
-  // Siempre va centrado dentro del recuadro
-  const boxCenteredLine = serviceUpper;
-
   const probeDoc = new jsPDF({ unit: 'mm', format: [width, 260] });
-  probeDoc.setFont('courier', 'normal');
-  probeDoc.setFontSize(8);
-
-  // Si el título con espacios entre letras es muy largo, usamos el texto normal en mayúsculas para que no se corte
   probeDoc.setFont('courier', 'bold');
   probeDoc.setFontSize(8.5);
   const titleForTop =
-    probeDoc.getTextWidth(spacedTitle) <= contentW ? spacedTitle : serviceUpper;
+    probeDoc.getTextWidth(spacedTitle) <= contentW ? spacedTitle : serviceName.toUpperCase();
   const wrappedTitle = probeDoc.splitTextToSize(titleForTop, contentW);
 
-  const wrappedBoxTitle = probeDoc.splitTextToSize(boxCenteredLine, contentW - 5);
+  const wrappedBoxTitle = boxCenteredLine
+    ? probeDoc.splitTextToSize(boxCenteredLine, contentW - 5)
+    : [];
+
   probeDoc.setFont('courier', 'normal');
   probeDoc.setFontSize(8);
   const wrappedBodyLines = noteLines.flatMap((line) =>
@@ -804,7 +802,7 @@ function exportAccountPDF(rec) {
   dashedLine(y);
   y += 4.5;
 
-  // Recuadro B/N: nombre del servicio siempre centrado, resto a la izquierda
+  // Recuadro B/N: primera línea de Nota / Perfil / Correo centrada, resto a la izquierda
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.text('DETALLES / ACCESO', margin, y);
@@ -816,10 +814,12 @@ function exportAccountPDF(rec) {
 
   let textY = y + 5;
 
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(8.5);
-  doc.text(wrappedBoxTitle, width / 2, textY, { align: 'center' });
-  textY += wrappedBoxTitle.length * 4.5 + 2;
+  if (wrappedBoxTitle.length) {
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(8.5);
+    doc.text(wrappedBoxTitle, width / 2, textY, { align: 'center' });
+    textY += wrappedBoxTitle.length * 4.5 + 2;
+  }
 
   doc.setFont('courier', 'normal');
   doc.setFontSize(8);

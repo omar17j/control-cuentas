@@ -697,132 +697,121 @@ function exportAccountPDF(rec) {
   }
 
   const { jsPDF } = window.jspdf;
-  const st = getRecordStatus(rec);
-
-  // Ancho de ticket (80mm) y altura calculada según la descripción
   const width = 80;
   const margin = 5;
   const contentW = width - margin * 2;
-  const noteText = (rec.notes && rec.notes.trim()) || 'Sin descripción adicional.';
 
-  const probeDoc = new jsPDF({ unit: 'mm', format: [width, 200] });
+  const spacedTitle = (rec.accountName || 'SERVICIO')
+    .toUpperCase()
+    .trim()
+    .split('')
+    .join(' ');
+
+  const durationText = rec.durationDays ? `${Number(rec.durationDays)} Días` : 'Personalizado';
+  const rawNotes = (rec.notes || '').trim();
+
+  const summaryLines = [
+    `Servicio : ${durationText}`,
+    `Vence : ${formatShortDate(rec.expiryDate)}`
+  ];
+
+  const probeDoc = new jsPDF({ unit: 'mm', format: [width, 240] });
   probeDoc.setFont('courier', 'normal');
-  probeDoc.setFontSize(8.5);
-  const wrappedNotes = probeDoc.splitTextToSize(noteText, contentW - 6);
-  const noteBoxH = Math.max(14, wrappedNotes.length * 4 + 6);
-  const estimatedHeight = 112 + noteBoxH;
+  probeDoc.setFontSize(8.2);
+
+  const wrappedTitle = probeDoc.splitTextToSize(spacedTitle, contentW);
+  const wrappedSummary = summaryLines.flatMap((line) =>
+    probeDoc.splitTextToSize(line, contentW - 4)
+  );
+
+  // Conserva exactamente los saltos de línea y espacios escritos en Nota / Perfil / Correo
+  const rawNoteLines = rawNotes ? rawNotes.split(/\r?\n/) : ['Sin información adicional.'];
+  const wrappedNotes = rawNoteLines.flatMap((line) =>
+    line.length ? probeDoc.splitTextToSize(line, contentW - 4) : ['']
+  );
+
+  const detailLineCount = wrappedSummary.length + wrappedNotes.length;
+  const noteBoxH = Math.max(18, detailLineCount * 4.3 + 6);
+  const estimatedHeight = 68 + wrappedTitle.length * 4.8 + noteBoxH;
 
   const doc = new jsPDF({ unit: 'mm', format: [width, estimatedHeight] });
-  let y = 7;
+  let y = 8;
 
   const dashedLine = (posY) => {
-    doc.setDrawColor(120, 130, 128);
+    doc.setDrawColor(0, 0, 0);
     doc.setLineDashPattern([1.2, 1.2], 0);
     doc.line(margin, posY, width - margin, posY);
     doc.setLineDashPattern([], 0);
   };
 
-  const row = (label, value, boldVal = false) => {
-    doc.setFont('helvetica', 'normal');
-    doc.setFontSize(8);
-    doc.setTextColor(95, 108, 105);
-    doc.text(label, margin, y);
-
-    doc.setFont('helvetica', boldVal ? 'bold' : 'normal');
-    doc.setTextColor(20, 30, 28);
-    const valLines = doc.splitTextToSize(String(value || '-'), contentW - 26);
-    doc.text(valLines, width - margin, y, { align: 'right' });
-    y += Math.max(4.6, valLines.length * 3.8);
-  };
-
-  // Franja superior de marca
-  doc.setFillColor(15, 118, 110);
-  doc.rect(0, 0, width, 3.2, 'F');
-
-  // Encabezado centrado tipo ticket
-  doc.setTextColor(15, 118, 110);
+  // Encabezado B/N
+  doc.setTextColor(0, 0, 0);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(12);
-  doc.text('CUENTAS WA', width / 2, y + 3, { align: 'center' });
-  y += 7.5;
+  doc.setFontSize(11);
+  doc.text('CUENTAS WA', width / 2, y, { align: 'center' });
+  y += 4.5;
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7.5);
-  doc.setTextColor(95, 108, 105);
-  doc.text('COMPROBANTE DE SERVICIO', width / 2, y, { align: 'center' });
-  y += 3.8;
   const folio = String(rec.id || '').slice(0, 8).toUpperCase() || 'LOCAL';
-  doc.text(`FOLIO #${folio} · ${todayYMD()}`, width / 2, y, { align: 'center' });
-  y += 4;
+  doc.text(`FOLIO #${folio} · ${rec.purchaseDate || todayYMD()}`, width / 2, y, { align: 'center' });
+  y += 3.5;
 
   dashedLine(y);
-  y += 5;
+  y += 5.5;
 
-  // Servicio y estado
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(10.5);
-  doc.setTextColor(18, 28, 26);
-  const serviceLines = doc.splitTextToSize(rec.accountName || 'Servicio', contentW);
-  doc.text(serviceLines, width / 2, y, { align: 'center' });
-  y += serviceLines.length * 4.5 + 1.5;
+  // Título espaciado tipo S P O T I F Y  P R E M I U M
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(9.5);
+  doc.text(wrappedTitle, width / 2, y, { align: 'center' });
+  y += wrappedTitle.length * 4.5 + 2;
 
-  const statusColors =
-    st.key === 'expired'
-      ? { bg: [254, 226, 226], fg: [185, 28, 28] }
-      : st.key === 'reminder'
-      ? { bg: [254, 243, 199], fg: [180, 83, 9] }
-      : { bg: [209, 250, 229], fg: [4, 120, 87] };
-
-  doc.setFillColor(...statusColors.bg);
-  doc.roundedRect(margin + 6, y - 3.2, contentW - 12, 5.5, 1.5, 1.5, 'F');
-  doc.setTextColor(...statusColors.fg);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.5);
-  doc.text(st.label.toUpperCase(), width / 2, y + 0.6, { align: 'center' });
-  y += 7;
-
-  dashedLine(y);
-  y += 5;
-
-  // Datos del cliente y fechas
-  row('Cliente', rec.clientName, true);
-  row('WhatsApp', displayPhone(rec.phone));
-  if (rec.price) row('Monto', rec.price, true);
-  row('Compra', formatShortDate(rec.purchaseDate));
-  row('Aviso', `${formatShortDate(st.remindDate)} (-${st.remindDays}d)`);
-  row('Vence', formatShortDate(rec.expiryDate), true);
-
-  y += 1.5;
-  dashedLine(y);
-  y += 5;
-
-  // Caja tipo recibo para Nota / Perfil / Correo
-  doc.setFont('helvetica', 'bold');
+  // Datos básicos del cliente (sin avisos)
+  doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
-  doc.setTextColor(15, 118, 110);
-  doc.text('DETALLES / ACCESO', margin, y);
-  y += 3;
+  doc.text(`Cliente: ${rec.clientName || '-'}`, margin, y);
+  y += 4.2;
+  if (rec.price) {
+    doc.text(`Monto: ${rec.price}`, margin, y);
+    y += 4.2;
+  }
 
-  doc.setFillColor(244, 247, 246);
-  doc.setDrawColor(200, 212, 209);
-  doc.setLineDashPattern([], 0);
-  doc.roundedRect(margin, y, contentW, noteBoxH, 1.8, 1.8, 'FD');
-
-  doc.setFont('courier', 'normal');
-  doc.setFontSize(8.5);
-  doc.setTextColor(25, 35, 33);
-  doc.text(wrappedNotes, margin + 3, y + 4.5);
-  y += noteBoxH + 5;
-
-  // Pie de ticket con muescas simuladas
   dashedLine(y);
   y += 4.5;
+
+  // Recuadro en blanco y negro con el texto tal como lo escribiste
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.text('DETALLES / ACCESO', margin, y);
+  y += 2.2;
+
+  doc.setDrawColor(0, 0, 0);
+  doc.setLineWidth(0.35);
+  doc.rect(margin, y, contentW, noteBoxH);
+
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(8.2);
+  let textY = y + 4.8;
+
+  wrappedSummary.forEach((line) => {
+    doc.text(line, margin + 2.5, textY);
+    textY += 4.3;
+  });
+
+  wrappedNotes.forEach((line) => {
+    if (line !== '') {
+      doc.text(line, margin + 2.5, textY);
+    }
+    textY += 4.3;
+  });
+
+  y += noteBoxH + 5;
+  dashedLine(y);
+  y += 4.5;
+
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
-  doc.setTextColor(115, 125, 123);
-  doc.text('Gracias por su preferencia', width / 2, y, { align: 'center' });
-  y += 3.5;
-  doc.text(rec.notified ? 'Estado: Avisado por WhatsApp' : 'Conserve este comprobante', width / 2, y, { align: 'center' });
+  doc.text('Conserve este comprobante', width / 2, y, { align: 'center' });
 
   const slug = (rec.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/g, '-');
   doc.save(`ticket-${slug}-${rec.purchaseDate || todayYMD()}.pdf`);

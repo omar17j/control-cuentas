@@ -719,33 +719,43 @@ function exportAccountPDF(rec) {
         `Fecha de Vencimiento: ${cleanPdfText(formatShortDate(rec.expiryDate) || rec.expiryDate || '-')}`
       ];
 
-  // Si la primera línea de la descripción coincide con el servicio (ej. SPOTIFY PREMIUM),
-  // se marca como centrada dentro del recuadro y el resto queda a la izquierda.
-  let boxCenteredLine = '';
+  // Si la primera línea de la nota ya repite el nombre del servicio (o es un encabezado corto igual), la quitamos para no duplicarla
+  const firstUpper = (noteLines[0] || '').toUpperCase();
+  const serviceUpper = serviceName.toUpperCase();
   if (
     hasNotes &&
     noteLines[0] &&
-    noteLines[0].toLowerCase() === serviceName.toLowerCase()
+    (firstUpper === serviceUpper ||
+      serviceUpper.startsWith(firstUpper + ' ') ||
+      firstUpper.startsWith(serviceUpper))
   ) {
-    boxCenteredLine = noteLines[0].toUpperCase();
     noteLines = noteLines.slice(1);
   }
+
+  // Siempre va centrado dentro del recuadro
+  const boxCenteredLine = serviceUpper;
 
   const probeDoc = new jsPDF({ unit: 'mm', format: [width, 260] });
   probeDoc.setFont('courier', 'normal');
   probeDoc.setFontSize(8);
 
-  const wrappedTitle = probeDoc.splitTextToSize(spacedTitle, contentW);
-  const wrappedBoxTitle = boxCenteredLine
-    ? probeDoc.splitTextToSize(boxCenteredLine, contentW - 5)
-    : [];
+  // Si el título con espacios entre letras es muy largo, usamos el texto normal en mayúsculas para que no se corte
+  probeDoc.setFont('courier', 'bold');
+  probeDoc.setFontSize(8.5);
+  const titleForTop =
+    probeDoc.getTextWidth(spacedTitle) <= contentW ? spacedTitle : serviceUpper;
+  const wrappedTitle = probeDoc.splitTextToSize(titleForTop, contentW);
+
+  const wrappedBoxTitle = probeDoc.splitTextToSize(boxCenteredLine, contentW - 5);
+  probeDoc.setFont('courier', 'normal');
+  probeDoc.setFontSize(8);
   const wrappedBodyLines = noteLines.flatMap((line) =>
     line.length ? probeDoc.splitTextToSize(line, contentW - 5) : ['']
   );
 
   const noteBoxH = Math.max(
-    16,
-    wrappedBoxTitle.length * 4.5 + wrappedBodyLines.length * 4.2 + 7
+    18,
+    wrappedBoxTitle.length * 4.6 + wrappedBodyLines.length * 4.2 + 9
   );
   const estimatedHeight = 68 + wrappedTitle.length * 4.5 + noteBoxH;
 
@@ -775,13 +785,13 @@ function exportAccountPDF(rec) {
   dashedLine(y);
   y += 5.5;
 
-  // Título superior (se mantiene igual)
+  // Título superior centrado sin recortes
   doc.setFont('courier', 'bold');
-  doc.setFontSize(9);
+  doc.setFontSize(8.5);
   doc.text(wrappedTitle, width / 2, y, { align: 'center' });
   y += wrappedTitle.length * 4.4 + 2.5;
 
-  // Cliente y monto (sin avisos)
+  // Cliente y monto
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.text(`Cliente: ${cleanPdfText(rec.clientName || '-')}`, margin, y);
@@ -794,7 +804,7 @@ function exportAccountPDF(rec) {
   dashedLine(y);
   y += 4.5;
 
-  // Recuadro B/N: línea del servicio centrada (si existe) y el resto a la izquierda
+  // Recuadro B/N: nombre del servicio siempre centrado, resto a la izquierda
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.text('DETALLES / ACCESO', margin, y);
@@ -804,14 +814,12 @@ function exportAccountPDF(rec) {
   doc.setLineWidth(0.35);
   doc.rect(margin, y, contentW, noteBoxH);
 
-  let textY = y + 4.8;
+  let textY = y + 5;
 
-  if (wrappedBoxTitle.length) {
-    doc.setFont('courier', 'bold');
-    doc.setFontSize(8.4);
-    doc.text(wrappedBoxTitle, width / 2, textY, { align: 'center' });
-    textY += wrappedBoxTitle.length * 4.4 + 1.5;
-  }
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(8.5);
+  doc.text(wrappedBoxTitle, width / 2, textY, { align: 'center' });
+  textY += wrappedBoxTitle.length * 4.5 + 2;
 
   doc.setFont('courier', 'normal');
   doc.setFontSize(8);

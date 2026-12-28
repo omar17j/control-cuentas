@@ -714,6 +714,12 @@ function exportAccountPDF(rec) {
     .join(' ');
 
   const rawNotes = cleanPdfText(rec.notes || '').trim();
+  const hasNotes = rawNotes.length > 0;
+
+  const fallbackDates = [
+    `Registro: ${cleanPdfText(formatShortDate(rec.purchaseDate) || rec.purchaseDate || '-')}`,
+    `Vencimiento: ${cleanPdfText(formatShortDate(rec.expiryDate) || rec.expiryDate || '-')}`
+  ];
 
   const probeDoc = new jsPDF({ unit: 'mm', format: [width, 260] });
   probeDoc.setFont('courier', 'normal');
@@ -721,7 +727,7 @@ function exportAccountPDF(rec) {
 
   const wrappedTitle = probeDoc.splitTextToSize(spacedTitle, contentW);
 
-  const rawNoteLines = rawNotes ? rawNotes.split(/\r?\n/) : ['Sin informacion adicional.'];
+  const rawNoteLines = hasNotes ? rawNotes.split(/\r?\n/) : fallbackDates;
   const wrappedNotes = rawNoteLines.flatMap((line) =>
     line.trim().length ? probeDoc.splitTextToSize(line, contentW - 5) : ['']
   );
@@ -743,7 +749,7 @@ function exportAccountPDF(rec) {
   doc.setTextColor(0, 0, 0);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('CUENTAS STREAMING', width / 2, y, { align: 'center' });
+  doc.text('CUENTAS WA', width / 2, y, { align: 'center' });
   y += 4.5;
 
   doc.setFont('helvetica', 'normal');
@@ -755,7 +761,7 @@ function exportAccountPDF(rec) {
   dashedLine(y);
   y += 5.5;
 
-  // Título espaciado B/N
+  // Servicio centrado (ej. SPOTIFY PREMIUM)
   doc.setFont('courier', 'bold');
   doc.setFontSize(9);
   doc.text(wrappedTitle, width / 2, y, { align: 'center' });
@@ -774,7 +780,7 @@ function exportAccountPDF(rec) {
   dashedLine(y);
   y += 4.5;
 
-  // Recuadro limpio B/N solo con el texto de Nota / Perfil / Correo
+  // Recuadro B/N alineado a la izquierda
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.text('DETALLES / ACCESO', margin, y);
@@ -790,7 +796,7 @@ function exportAccountPDF(rec) {
 
   wrappedNotes.forEach((line) => {
     if (line !== '') {
-      doc.text(line, margin + 2.5, textY);
+      doc.text(line, margin + 2.5, textY, { align: 'left' });
     }
     textY += 4.2;
   });
@@ -807,7 +813,6 @@ function exportAccountPDF(rec) {
   doc.save(`ticket-${slug}-${rec.purchaseDate || todayYMD()}.pdf`);
   showToast('Ticket PDF descargado');
 }
-
 
   // ---------- Browser Notifications ----------
   function maybeNotifyPendingReminders() {

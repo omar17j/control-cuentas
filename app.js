@@ -690,6 +690,70 @@
     downloadFile(filename, ics, 'text/calendar;charset=utf-8');
     showToast('Recordatorio (.ics) descargado');
   }
+function exportAccountPDF(rec) {
+  if (!window.jspdf || !window.jspdf.jsPDF) {
+    showToast('No se pudo cargar el generador de PDF (revisa tu conexión)');
+    return;
+  }
+
+  const { jsPDF } = window.jspdf;
+  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
+  const st = getRecordStatus(rec);
+
+  // Encabezado
+  doc.setFillColor(15, 118, 110); // #0f766e (color de tu app)
+  doc.rect(0, 0, 210, 28, 'F');
+  doc.setTextColor(255, 255, 255);
+  doc.setFontSize(18);
+  doc.setFont('helvetica', 'bold');
+  doc.text('Control de Cuentas - Comprobante', 14, 17);
+
+  // Datos principales
+  doc.setTextColor(25, 35, 33);
+  doc.setFontSize(12);
+  let y = 42;
+
+  const lines = [
+    ['Servicio / Cuenta:', rec.accountName || '-'],
+    ['Cliente:', rec.clientName || '-'],
+    ['WhatsApp:', displayPhone(rec.phone) || '-'],
+    ['Fecha de compra:', formatShortDate(rec.purchaseDate)],
+    ['Fecha de vencimiento:', formatShortDate(rec.expiryDate)],
+    ['Recordatorio:', `${formatShortDate(st.remindDate)} (${st.remindDays} días antes)`],
+    ['Monto:', rec.price || 'No especificado']
+  ];
+
+  lines.forEach(([label, val]) => {
+    doc.setFont('helvetica', 'bold');
+    doc.text(label, 14, y);
+    doc.setFont('helvetica', 'normal');
+    doc.text(String(val), 68, y);
+    y += 9;
+  });
+
+  // Bloque de Nota / Perfil / Correo (respeta saltos de línea)
+  y += 6;
+  doc.setDrawColor(210, 220, 218);
+  doc.line(14, y, 196, y);
+  y += 10;
+
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(13);
+  doc.text('Detalles / Descripción de la cuenta:', 14, y);
+  y += 8;
+
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(11);
+  const noteText = rec.notes && rec.notes.trim() ? rec.notes : 'Sin descripción adicional.';
+  const wrappedNotes = doc.splitTextToSize(noteText, 180);
+  doc.text(wrappedNotes, 14, y);
+
+  // Descargar
+  const slug = (rec.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+  doc.save(`cuenta-${slug}-${rec.purchaseDate || todayYMD()}.pdf`);
+  showToast('PDF descargado');
+}	
+
 
   // ---------- Browser Notifications ----------
   function maybeNotifyPendingReminders() {
@@ -870,6 +934,12 @@
                 </svg>
                 <span class="hide-mobile">Alerta</span>
               </button>
+	      <button type="button" data-action="pdf" data-id="${escapeHtml(rec.id)}" class="btn btn-sm" title="Descargar comprobante en PDF">
+  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+  </svg>
+  <span class="hide-mobile">PDF</span>
+</button>
 
               <div class="card-actions-right">
                 <button
@@ -1083,7 +1153,11 @@
         const slug = rec.clientName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
         exportICS([rec], `recordatorio-${slug}.ics`);
         return;
-      }
+      	}
+      if (action === 'pdf') {
+	  exportAccountPDF(rec);
+	  return;
+	}
       if (action === 'toggle-notified') {
         rec.notified = !rec.notified;
         saveLocalRecords();

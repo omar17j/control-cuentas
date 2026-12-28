@@ -707,33 +707,42 @@ function exportAccountPDF(rec) {
       .replace(/[\u0300-\u036f]/g, '')
       .replace(/[^\x20-\x7E\n\r]/g, ' ');
 
-  const spacedTitle = cleanPdfText(rec.accountName || 'SERVICIO')
-    .toUpperCase()
-    .trim()
-    .split('')
-    .join(' ');
-
+  const serviceName = cleanPdfText(rec.accountName || 'SERVICIO').trim();
   const rawNotes = cleanPdfText(rec.notes || '').trim();
   const hasNotes = rawNotes.length > 0;
 
-  const fallbackDates = [
-    `Fecha de Compra: ${cleanPdfText(formatShortDate(rec.purchaseDate) || rec.purchaseDate || '-')}`,
-    `Fecha de Vencimiento: ${cleanPdfText(formatShortDate(rec.expiryDate) || rec.expiryDate || '-')}`
-  ];
+  let noteLines = hasNotes
+    ? rawNotes.split(/\r?\n/).map((l) => l.trim())
+    : [
+        `Fecha de Compra: ${cleanPdfText(formatShortDate(rec.purchaseDate) || rec.purchaseDate || '-')}`,
+        `Fecha de Vencimiento: ${cleanPdfText(formatShortDate(rec.expiryDate) || rec.expiryDate || '-')}`
+      ];
+
+  // Si la primera línea de la nota repite el nombre del servicio, la usamos como título centrado
+  let centeredTitle = serviceName.toUpperCase();
+  if (
+    hasNotes &&
+    noteLines[0] &&
+    noteLines[0].toLowerCase() === serviceName.toLowerCase()
+  ) {
+    centeredTitle = noteLines[0].toUpperCase();
+    noteLines = noteLines.slice(1);
+  }
 
   const probeDoc = new jsPDF({ unit: 'mm', format: [width, 260] });
   probeDoc.setFont('courier', 'normal');
   probeDoc.setFontSize(8);
 
-  const wrappedTitle = probeDoc.splitTextToSize(spacedTitle, contentW);
-
-  const rawNoteLines = hasNotes ? rawNotes.split(/\r?\n/) : fallbackDates;
-  const wrappedNotes = rawNoteLines.flatMap((line) =>
-    line.trim().length ? probeDoc.splitTextToSize(line, contentW - 5) : ['']
+  const wrappedCenterTitle = probeDoc.splitTextToSize(centeredTitle, contentW - 4);
+  const wrappedBodyLines = noteLines.flatMap((line) =>
+    line.length ? probeDoc.splitTextToSize(line, contentW - 5) : ['']
   );
 
-  const noteBoxH = Math.max(16, wrappedNotes.length * 4.2 + 6);
-  const estimatedHeight = 64 + wrappedTitle.length * 4.5 + noteBoxH;
+  const noteBoxH = Math.max(
+    18,
+    wrappedCenterTitle.length * 4.8 + wrappedBodyLines.length * 4.2 + 8
+  );
+  const estimatedHeight = 62 + noteBoxH;
 
   const doc = new jsPDF({ unit: 'mm', format: [width, estimatedHeight] });
   let y = 8;
@@ -749,7 +758,7 @@ function exportAccountPDF(rec) {
   doc.setTextColor(0, 0, 0);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('CUENTAS WA', width / 2, y, { align: 'center' });
+  doc.text('CUENTAS STREAMING', width / 2, y, { align: 'center' });
   y += 4.5;
 
   doc.setFont('helvetica', 'normal');
@@ -759,15 +768,9 @@ function exportAccountPDF(rec) {
   y += 3.5;
 
   dashedLine(y);
-  y += 5.5;
+  y += 5;
 
-  // Servicio centrado (ej. SPOTIFY PREMIUM)
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(9);
-  doc.text(wrappedTitle, width / 2, y, { align: 'center' });
-  y += wrappedTitle.length * 4.4 + 2;
-
-  // Cliente y monto (sin avisos ni vencimiento duplicado)
+  // Cliente y monto (sin avisos)
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.text(`Cliente: ${cleanPdfText(rec.clientName || '-')}`, margin, y);
@@ -780,7 +783,7 @@ function exportAccountPDF(rec) {
   dashedLine(y);
   y += 4.5;
 
-  // Recuadro B/N alineado a la izquierda
+  // Recuadro B/N: título centrado arriba, resto pegado a la izquierda
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.text('DETALLES / ACCESO', margin, y);
@@ -790,11 +793,15 @@ function exportAccountPDF(rec) {
   doc.setLineWidth(0.35);
   doc.rect(margin, y, contentW, noteBoxH);
 
+  let textY = y + 5;
+  doc.setFont('courier', 'bold');
+  doc.setFontSize(8.8);
+  doc.text(wrappedCenterTitle, width / 2, textY, { align: 'center' });
+  textY += wrappedCenterTitle.length * 4.6 + 2;
+
   doc.setFont('courier', 'normal');
   doc.setFontSize(8);
-  let textY = y + 4.6;
-
-  wrappedNotes.forEach((line) => {
+  wrappedBodyLines.forEach((line) => {
     if (line !== '') {
       doc.text(line, margin + 2.5, textY, { align: 'left' });
     }
@@ -807,7 +814,7 @@ function exportAccountPDF(rec) {
 
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(7);
-  doc.text('Conserve este comprobante', width / 2, y, { align: 'center' });
+  doc.text('Comprobante de compra', width / 2, y, { align: 'center' });
 
   const slug = (rec.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/g, '-');
   doc.save(`ticket-${slug}-${rec.purchaseDate || todayYMD()}.pdf`);

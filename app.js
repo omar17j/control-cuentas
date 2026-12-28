@@ -719,12 +719,15 @@ function exportAccountPDF(rec) {
         `Fecha de Vencimiento: ${cleanPdfText(formatShortDate(rec.expiryDate) || rec.expiryDate || '-')}`
       ];
 
-  // Si la primera línea de la nota repite el nombre del servicio, evitamos duplicarla en la caja
+  // Si la primera línea de la descripción coincide con el servicio (ej. SPOTIFY PREMIUM),
+  // se marca como centrada dentro del recuadro y el resto queda a la izquierda.
+  let boxCenteredLine = '';
   if (
     hasNotes &&
     noteLines[0] &&
     noteLines[0].toLowerCase() === serviceName.toLowerCase()
   ) {
+    boxCenteredLine = noteLines[0].toUpperCase();
     noteLines = noteLines.slice(1);
   }
 
@@ -733,11 +736,17 @@ function exportAccountPDF(rec) {
   probeDoc.setFontSize(8);
 
   const wrappedTitle = probeDoc.splitTextToSize(spacedTitle, contentW);
+  const wrappedBoxTitle = boxCenteredLine
+    ? probeDoc.splitTextToSize(boxCenteredLine, contentW - 5)
+    : [];
   const wrappedBodyLines = noteLines.flatMap((line) =>
     line.length ? probeDoc.splitTextToSize(line, contentW - 5) : ['']
   );
 
-  const noteBoxH = Math.max(16, wrappedBodyLines.length * 4.2 + 7);
+  const noteBoxH = Math.max(
+    16,
+    wrappedBoxTitle.length * 4.5 + wrappedBodyLines.length * 4.2 + 7
+  );
   const estimatedHeight = 68 + wrappedTitle.length * 4.5 + noteBoxH;
 
   const doc = new jsPDF({ unit: 'mm', format: [width, estimatedHeight] });
@@ -766,7 +775,7 @@ function exportAccountPDF(rec) {
   dashedLine(y);
   y += 5.5;
 
-  // Título del servicio arriba y centrado
+  // Título superior (se mantiene igual)
   doc.setFont('courier', 'bold');
   doc.setFontSize(9);
   doc.text(wrappedTitle, width / 2, y, { align: 'center' });
@@ -785,7 +794,7 @@ function exportAccountPDF(rec) {
   dashedLine(y);
   y += 4.5;
 
-  // Recuadro B/N: descripción centrada
+  // Recuadro B/N: línea del servicio centrada (si existe) y el resto a la izquierda
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.text('DETALLES / ACCESO', margin, y);
@@ -795,13 +804,20 @@ function exportAccountPDF(rec) {
   doc.setLineWidth(0.35);
   doc.rect(margin, y, contentW, noteBoxH);
 
-  doc.setFont('courier', 'normal');
-  doc.setFontSize(8);
   let textY = y + 4.8;
 
+  if (wrappedBoxTitle.length) {
+    doc.setFont('courier', 'bold');
+    doc.setFontSize(8.4);
+    doc.text(wrappedBoxTitle, width / 2, textY, { align: 'center' });
+    textY += wrappedBoxTitle.length * 4.4 + 1.5;
+  }
+
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(8);
   wrappedBodyLines.forEach((line) => {
     if (line !== '') {
-      doc.text(line, width / 2, textY, { align: 'center' });
+      doc.text(line, margin + 2.5, textY, { align: 'left' });
     }
     textY += 4.2;
   });

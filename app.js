@@ -701,7 +701,6 @@ function exportAccountPDF(rec) {
   const margin = 5;
   const contentW = width - margin * 2;
 
-  // Normaliza caracteres para evitar basura de codificación en PDF
   const cleanPdfText = (str) =>
     String(str || '')
       .normalize('NFD')
@@ -714,28 +713,21 @@ function exportAccountPDF(rec) {
     .split('')
     .join(' ');
 
-  const durationText = rec.durationDays ? `${Number(rec.durationDays)} Dias` : 'Personalizado';
   const rawNotes = cleanPdfText(rec.notes || '').trim();
-
-  const summaryLines = [`Servicio : ${durationText}`];
 
   const probeDoc = new jsPDF({ unit: 'mm', format: [width, 260] });
   probeDoc.setFont('courier', 'normal');
   probeDoc.setFontSize(8);
 
   const wrappedTitle = probeDoc.splitTextToSize(spacedTitle, contentW);
-  const wrappedSummary = summaryLines.flatMap((line) =>
-    probeDoc.splitTextToSize(line, contentW - 5)
-  );
 
   const rawNoteLines = rawNotes ? rawNotes.split(/\r?\n/) : ['Sin informacion adicional.'];
   const wrappedNotes = rawNoteLines.flatMap((line) =>
     line.trim().length ? probeDoc.splitTextToSize(line, contentW - 5) : ['']
   );
 
-  const detailLineCount = wrappedSummary.length + wrappedNotes.length;
-  const noteBoxH = Math.max(18, detailLineCount * 4.2 + 6);
-  const estimatedHeight = 68 + wrappedTitle.length * 4.5 + noteBoxH;
+  const noteBoxH = Math.max(16, wrappedNotes.length * 4.2 + 6);
+  const estimatedHeight = 64 + wrappedTitle.length * 4.5 + noteBoxH;
 
   const doc = new jsPDF({ unit: 'mm', format: [width, estimatedHeight] });
   let y = 8;
@@ -751,7 +743,7 @@ function exportAccountPDF(rec) {
   doc.setTextColor(0, 0, 0);
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(11);
-  doc.text('CUENTAS WA', width / 2, y, { align: 'center' });
+  doc.text('CUENTAS STREAMING', width / 2, y, { align: 'center' });
   y += 4.5;
 
   doc.setFont('helvetica', 'normal');
@@ -769,7 +761,7 @@ function exportAccountPDF(rec) {
   doc.text(wrappedTitle, width / 2, y, { align: 'center' });
   y += wrappedTitle.length * 4.4 + 2;
 
-  // Cliente y monto (sin vencimiento duplicado ni avisos)
+  // Cliente y monto (sin avisos ni vencimiento duplicado)
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
   doc.text(`Cliente: ${cleanPdfText(rec.clientName || '-')}`, margin, y);
@@ -782,7 +774,7 @@ function exportAccountPDF(rec) {
   dashedLine(y);
   y += 4.5;
 
-  // Recuadro limpio B/N
+  // Recuadro limpio B/N solo con el texto de Nota / Perfil / Correo
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.text('DETALLES / ACCESO', margin, y);
@@ -795,11 +787,6 @@ function exportAccountPDF(rec) {
   doc.setFont('courier', 'normal');
   doc.setFontSize(8);
   let textY = y + 4.6;
-
-  wrappedSummary.forEach((line) => {
-    doc.text(line, margin + 2.5, textY);
-    textY += 4.2;
-  });
 
   wrappedNotes.forEach((line) => {
     if (line !== '') {

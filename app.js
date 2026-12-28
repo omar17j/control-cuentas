@@ -604,6 +604,39 @@
     }
   }
 
+  async function syncCalendarEvent(rec) {
+    if (!navigator.onLine || !rec) return;
+    const st = getRecordStatus(rec);
+
+    try {
+      const resp = await fetch('/api/calendar-event', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          id: rec.id,
+          accountName: rec.accountName,
+          clientName: rec.clientName,
+          purchaseDate: rec.purchaseDate,
+          expiryDate: rec.expiryDate,
+          remindDate: st.remindDate,
+          remindDays: st.remindDays,
+          price: rec.price,
+          waUrl: buildWhatsAppUrl(rec)
+        })
+      });
+
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        console.warn('calendar-event rechazado:', resp.status, data);
+        return;
+      }
+
+      console.info('Evento sincronizado en Google Calendar:', data.eventId || data);
+    } catch (err) {
+      console.warn('Error de red en syncCalendarEvent:', err);
+    }
+  }
+
   async function uploadLocalRecordsToCloud() {
     if (!state.supabase || !state.user) return;
     const candidates = state.records.filter((r) => !r.isDemo);
@@ -1266,6 +1299,7 @@ function exportAccountPDF(rec) {
         render();
         showToast(`Renovada hasta el ${formatShortDate(rec.expiryDate)}`);
         await upsertRecordCloud(rec);
+        await syncCalendarEvent(rec);
         return;
       }
       if (action === 'delete') {

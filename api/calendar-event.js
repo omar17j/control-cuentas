@@ -8,8 +8,27 @@ function base64Url(input) {
     .replace(/\//g, '_');
 }
 
+// Convierte cualquier id de cuenta a un eventId válido para Google Calendar (base32hex: [a-v0-9])
+function toCalendarEventId(recordId) {
+  const digest = crypto.createHash('sha256').update(String(recordId)).digest();
+  const alphabet = '0123456789abcdefghijklmnopqrstuv';
+  let out = 'acct';
+  for (let i = 0; i < 24; i++) {
+    out += alphabet[digest[i] % 32];
+  }
+  return out;
+}
+
+function normalizePrivateKey(rawKey) {
+  return String(rawKey || '')
+    .trim()
+    .replace(/^["']|["']$/g, '')
+    .replace(/\\n/g, '\n')
+    .replace(/\r\n/g, '\n');
+}
+
 async function getServiceAccountToken(email, rawKey) {
-  const privateKey = rawKey.replace(/\\n/g, '\n');
+  const privateKey = normalizePrivateKey(rawKey);
   const now = Math.floor(Date.now() / 1000);
 
   const header = base64Url(JSON.stringify({ alg: 'RS256', typ: 'JWT' }));
@@ -46,7 +65,7 @@ async function getServiceAccountToken(email, rawKey) {
 }
 
 export default async function handler(req, res) {
-  if (req.method !== 'POST') {
+  if (req.method !== 'POST' && req.method !== 'DELETE') {
     return res.status(405).json({ error: 'Method not allowed' });
   }
 
@@ -62,15 +81,39 @@ export default async function handler(req, res) {
       return res.status(500).json({ error: 'Missing Google Service Account env vars' });
     }
 
-    const record = typeof req.body === 'string' ? JSON.parse(req.body) : req.body;
-    if (!record || !record.remindDate || !record.accountName || !record.clientName) {
-      return res.status(400).json({ error: 'Invalid record payload' });
+    const record = typeof req.body === 'string' ? JSON.parse(req.body || '{}') : (req.body || {});
+    if (!record.id) {
+      return res.status(400).json({ error: 'Missing record id' });
     }
 
     const accessToken = await getServiceAccountToken(
       GOOGLE_SERVICE_ACCOUNT_EMAIL,
       GOOGLE_SERVICE_ACCOUNT_PRIVATE_KEY
     );
+
+    const calBaseUrl = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(GOOGLE_CALENDAR_ID)}/events`;
+    const eventId = toCalendarEventId(record.id);
+    const eventUrl = `${calBaseUrl}/${encodeURIComponent(eventId)}`;
+
+    if (req.method === 'DELETE' || record.action === 'delete') {
+      const delResp = await fetch(eventUrl, {
+        method: 'DELETE',
+        headers: { Authorization: `Bearer ${accessToken}` }
+      });
+
+      if (delResp.status === 404 || delResp.status === 410) {
+        return res.status(200).json({ ok: true, eventId, deleted: false, reason: 'not_found' });
+      }
+      if (!delResp.ok) {
+        const delData = await delResp.json().catch(() => ({}));
+        return res.status(502).json({ error: 'Google Calendar delete error', details: delData });
+      }
+      return res.status(200).json({ ok: true, eventId, deleted: true });
+    }
+
+    if (!record.remindDate || !record.accountName || !record.clientName) {
+      return res.status(400).json({ error: 'Invalid record payload' });
+    }
 
     const eventPayload = {
       summary: `Avisar a ${record.clientName} - Vence ${record.accountName}`,
@@ -88,15 +131,27 @@ export default async function handler(req, res) {
       }
     };
 
-    const calUrl = `https://www.googleapis.com/calendar/v3/calendars/${encodeURIComponent(GOOGLE_CALENDAR_ID)}/events`;
-    const calResp = await fetch(calUrl, {
-      method: 'POST',
+    // 1) Intentar actualizar el evento existente de esa cuenta
+    let calResp = await fetch(eventUrl, {
+      method: 'PATCH',
       headers: {
         Authorization: `Bearer ${accessToken}`,
         'Content-Type': 'application/json'
       },
       body: JSON.stringify(eventPayload)
     });
+
+    // 2) Si aún no existe, crearlo con id determinista
+    if (calResp.status === 404) {
+      calResp = await fetch(calBaseUrl, {
+        method: 'POST',
+        headers: {
+          Authorization: `Bearer ${accessToken}`,
+          'Content-Type': 'application/json'
+        },
+        body: JSON.stringify({ id: eventId, ...eventPayload })
+      });
+    }
 
     const calData = await calResp.json();
     if (!calResp.ok) {

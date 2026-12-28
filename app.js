@@ -1215,6 +1215,7 @@ function exportAccountPDF(rec) {
       render();
       showToast(existingId ? 'Cuenta actualizada' : 'Cuenta guardada');
       await upsertRecordCloud(record);
+      await syncCalendarEvent(record);
     });
 
     // Card actions

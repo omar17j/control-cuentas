@@ -822,8 +822,9 @@
                 </div>
                 <h3 class="client-name">${escapeHtml(rec.clientName)}</h3>
                 <div class="client-meta">
-                  <span class="tabular-nums">${escapeHtml(displayPhone(rec.phone))}</span>
-                  ${rec.notes ? `<span>· ${escapeHtml(rec.notes)}</span>` : ''}
+  		<span class="tabular-nums">${escapeHtml(displayPhone(rec.phone))}</span>
+		</div>
+		${rec.notes ? `<div class="client-meta client-notes">${escapeHtml(rec.notes)}</div>` : ''}
                 </div>
               </div>
               <span class="badge ${badgeClass}">${escapeHtml(status.label)}</span>

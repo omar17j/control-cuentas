@@ -717,8 +717,8 @@ function exportAccountPDF(rec) {
   const hasNotes = rawNotes.length > 0;
 
   const fallbackDates = [
-    `Registro: ${cleanPdfText(formatShortDate(rec.purchaseDate) || rec.purchaseDate || '-')}`,
-    `Vencimiento: ${cleanPdfText(formatShortDate(rec.expiryDate) || rec.expiryDate || '-')}`
+    `Fecha de Compra: ${cleanPdfText(formatShortDate(rec.purchaseDate) || rec.purchaseDate || '-')}`,
+    `Fecha de Vencimiento: ${cleanPdfText(formatShortDate(rec.expiryDate) || rec.expiryDate || '-')}`
   ];
 
   const probeDoc = new jsPDF({ unit: 'mm', format: [width, 260] });

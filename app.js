@@ -701,38 +701,41 @@ function exportAccountPDF(rec) {
   const margin = 5;
   const contentW = width - margin * 2;
 
-  const spacedTitle = (rec.accountName || 'SERVICIO')
+  // Normaliza caracteres para evitar basura de codificación en PDF
+  const cleanPdfText = (str) =>
+    String(str || '')
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '')
+      .replace(/[^\x20-\x7E\n\r]/g, ' ');
+
+  const spacedTitle = cleanPdfText(rec.accountName || 'SERVICIO')
     .toUpperCase()
     .trim()
     .split('')
     .join(' ');
 
-  const durationText = rec.durationDays ? `${Number(rec.durationDays)} Días` : 'Personalizado';
-  const rawNotes = (rec.notes || '').trim();
+  const durationText = rec.durationDays ? `${Number(rec.durationDays)} Dias` : 'Personalizado';
+  const rawNotes = cleanPdfText(rec.notes || '').trim();
 
-  const summaryLines = [
-    `Servicio : ${durationText}`,
-    `Vence : ${formatShortDate(rec.expiryDate)}`
-  ];
+  const summaryLines = [`Servicio : ${durationText}`];
 
-  const probeDoc = new jsPDF({ unit: 'mm', format: [width, 240] });
+  const probeDoc = new jsPDF({ unit: 'mm', format: [width, 260] });
   probeDoc.setFont('courier', 'normal');
-  probeDoc.setFontSize(8.2);
+  probeDoc.setFontSize(8);
 
   const wrappedTitle = probeDoc.splitTextToSize(spacedTitle, contentW);
   const wrappedSummary = summaryLines.flatMap((line) =>
-    probeDoc.splitTextToSize(line, contentW - 4)
+    probeDoc.splitTextToSize(line, contentW - 5)
   );
 
-  // Conserva exactamente los saltos de línea y espacios escritos en Nota / Perfil / Correo
-  const rawNoteLines = rawNotes ? rawNotes.split(/\r?\n/) : ['Sin información adicional.'];
+  const rawNoteLines = rawNotes ? rawNotes.split(/\r?\n/) : ['Sin informacion adicional.'];
   const wrappedNotes = rawNoteLines.flatMap((line) =>
-    line.length ? probeDoc.splitTextToSize(line, contentW - 4) : ['']
+    line.trim().length ? probeDoc.splitTextToSize(line, contentW - 5) : ['']
   );
 
   const detailLineCount = wrappedSummary.length + wrappedNotes.length;
-  const noteBoxH = Math.max(18, detailLineCount * 4.3 + 6);
-  const estimatedHeight = 68 + wrappedTitle.length * 4.8 + noteBoxH;
+  const noteBoxH = Math.max(18, detailLineCount * 4.2 + 6);
+  const estimatedHeight = 68 + wrappedTitle.length * 4.5 + noteBoxH;
 
   const doc = new jsPDF({ unit: 'mm', format: [width, estimatedHeight] });
   let y = 8;
@@ -760,26 +763,26 @@ function exportAccountPDF(rec) {
   dashedLine(y);
   y += 5.5;
 
-  // Título espaciado tipo S P O T I F Y  P R E M I U M
+  // Título espaciado B/N
   doc.setFont('courier', 'bold');
-  doc.setFontSize(9.5);
+  doc.setFontSize(9);
   doc.text(wrappedTitle, width / 2, y, { align: 'center' });
-  y += wrappedTitle.length * 4.5 + 2;
+  y += wrappedTitle.length * 4.4 + 2;
 
-  // Datos básicos del cliente (sin avisos)
+  // Cliente y monto (sin vencimiento duplicado ni avisos)
   doc.setFont('helvetica', 'normal');
   doc.setFontSize(8);
-  doc.text(`Cliente: ${rec.clientName || '-'}`, margin, y);
+  doc.text(`Cliente: ${cleanPdfText(rec.clientName || '-')}`, margin, y);
   y += 4.2;
   if (rec.price) {
-    doc.text(`Monto: ${rec.price}`, margin, y);
+    doc.text(`Monto: ${cleanPdfText(rec.price)}`, margin, y);
     y += 4.2;
   }
 
   dashedLine(y);
   y += 4.5;
 
-  // Recuadro en blanco y negro con el texto tal como lo escribiste
+  // Recuadro limpio B/N
   doc.setFont('helvetica', 'bold');
   doc.setFontSize(7.5);
   doc.text('DETALLES / ACCESO', margin, y);
@@ -790,19 +793,19 @@ function exportAccountPDF(rec) {
   doc.rect(margin, y, contentW, noteBoxH);
 
   doc.setFont('courier', 'normal');
-  doc.setFontSize(8.2);
-  let textY = y + 4.8;
+  doc.setFontSize(8);
+  let textY = y + 4.6;
 
   wrappedSummary.forEach((line) => {
     doc.text(line, margin + 2.5, textY);
-    textY += 4.3;
+    textY += 4.2;
   });
 
   wrappedNotes.forEach((line) => {
     if (line !== '') {
       doc.text(line, margin + 2.5, textY);
     }
-    textY += 4.3;
+    textY += 4.2;
   });
 
   y += noteBoxH + 5;

@@ -697,62 +697,137 @@ function exportAccountPDF(rec) {
   }
 
   const { jsPDF } = window.jspdf;
-  const doc = new jsPDF({ unit: 'mm', format: 'a4' });
   const st = getRecordStatus(rec);
 
-  // Encabezado
-  doc.setFillColor(15, 118, 110); // #0f766e (color de tu app)
-  doc.rect(0, 0, 210, 28, 'F');
-  doc.setTextColor(255, 255, 255);
-  doc.setFontSize(18);
-  doc.setFont('helvetica', 'bold');
-  doc.text('Control de Cuentas - Comprobante', 14, 17);
+  // Ancho de ticket (80mm) y altura calculada según la descripción
+  const width = 80;
+  const margin = 5;
+  const contentW = width - margin * 2;
+  const noteText = (rec.notes && rec.notes.trim()) || 'Sin descripción adicional.';
 
-  // Datos principales
-  doc.setTextColor(25, 35, 33);
-  doc.setFontSize(12);
-  let y = 42;
+  const probeDoc = new jsPDF({ unit: 'mm', format: [width, 200] });
+  probeDoc.setFont('courier', 'normal');
+  probeDoc.setFontSize(8.5);
+  const wrappedNotes = probeDoc.splitTextToSize(noteText, contentW - 6);
+  const noteBoxH = Math.max(14, wrappedNotes.length * 4 + 6);
+  const estimatedHeight = 112 + noteBoxH;
 
-  const lines = [
-    ['Servicio / Cuenta:', rec.accountName || '-'],
-    ['Cliente:', rec.clientName || '-'],
-    ['WhatsApp:', displayPhone(rec.phone) || '-'],
-    ['Fecha de compra:', formatShortDate(rec.purchaseDate)],
-    ['Fecha de vencimiento:', formatShortDate(rec.expiryDate)],
-    ['Recordatorio:', `${formatShortDate(st.remindDate)} (${st.remindDays} días antes)`],
-    ['Monto:', rec.price || 'No especificado']
-  ];
+  const doc = new jsPDF({ unit: 'mm', format: [width, estimatedHeight] });
+  let y = 7;
 
-  lines.forEach(([label, val]) => {
-    doc.setFont('helvetica', 'bold');
-    doc.text(label, 14, y);
+  const dashedLine = (posY) => {
+    doc.setDrawColor(120, 130, 128);
+    doc.setLineDashPattern([1.2, 1.2], 0);
+    doc.line(margin, posY, width - margin, posY);
+    doc.setLineDashPattern([], 0);
+  };
+
+  const row = (label, value, boldVal = false) => {
     doc.setFont('helvetica', 'normal');
-    doc.text(String(val), 68, y);
-    y += 9;
-  });
+    doc.setFontSize(8);
+    doc.setTextColor(95, 108, 105);
+    doc.text(label, margin, y);
 
-  // Bloque de Nota / Perfil / Correo (respeta saltos de línea)
-  y += 6;
-  doc.setDrawColor(210, 220, 218);
-  doc.line(14, y, 196, y);
-  y += 10;
+    doc.setFont('helvetica', boldVal ? 'bold' : 'normal');
+    doc.setTextColor(20, 30, 28);
+    const valLines = doc.splitTextToSize(String(value || '-'), contentW - 26);
+    doc.text(valLines, width - margin, y, { align: 'right' });
+    y += Math.max(4.6, valLines.length * 3.8);
+  };
 
+  // Franja superior de marca
+  doc.setFillColor(15, 118, 110);
+  doc.rect(0, 0, width, 3.2, 'F');
+
+  // Encabezado centrado tipo ticket
+  doc.setTextColor(15, 118, 110);
   doc.setFont('helvetica', 'bold');
-  doc.setFontSize(13);
-  doc.text('Detalles / Descripción de la cuenta:', 14, y);
-  y += 8;
+  doc.setFontSize(12);
+  doc.text('CUENTAS WA', width / 2, y + 3, { align: 'center' });
+  y += 7.5;
 
   doc.setFont('helvetica', 'normal');
-  doc.setFontSize(11);
-  const noteText = rec.notes && rec.notes.trim() ? rec.notes : 'Sin descripción adicional.';
-  const wrappedNotes = doc.splitTextToSize(noteText, 180);
-  doc.text(wrappedNotes, 14, y);
+  doc.setFontSize(7.5);
+  doc.setTextColor(95, 108, 105);
+  doc.text('COMPROBANTE DE SERVICIO', width / 2, y, { align: 'center' });
+  y += 3.8;
+  const folio = String(rec.id || '').slice(0, 8).toUpperCase() || 'LOCAL';
+  doc.text(`FOLIO #${folio} · ${todayYMD()}`, width / 2, y, { align: 'center' });
+  y += 4;
 
-  // Descargar
+  dashedLine(y);
+  y += 5;
+
+  // Servicio y estado
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(10.5);
+  doc.setTextColor(18, 28, 26);
+  const serviceLines = doc.splitTextToSize(rec.accountName || 'Servicio', contentW);
+  doc.text(serviceLines, width / 2, y, { align: 'center' });
+  y += serviceLines.length * 4.5 + 1.5;
+
+  const statusColors =
+    st.key === 'expired'
+      ? { bg: [254, 226, 226], fg: [185, 28, 28] }
+      : st.key === 'reminder'
+      ? { bg: [254, 243, 199], fg: [180, 83, 9] }
+      : { bg: [209, 250, 229], fg: [4, 120, 87] };
+
+  doc.setFillColor(...statusColors.bg);
+  doc.roundedRect(margin + 6, y - 3.2, contentW - 12, 5.5, 1.5, 1.5, 'F');
+  doc.setTextColor(...statusColors.fg);
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(7.5);
+  doc.text(st.label.toUpperCase(), width / 2, y + 0.6, { align: 'center' });
+  y += 7;
+
+  dashedLine(y);
+  y += 5;
+
+  // Datos del cliente y fechas
+  row('Cliente', rec.clientName, true);
+  row('WhatsApp', displayPhone(rec.phone));
+  if (rec.price) row('Monto', rec.price, true);
+  row('Compra', formatShortDate(rec.purchaseDate));
+  row('Aviso', `${formatShortDate(st.remindDate)} (-${st.remindDays}d)`);
+  row('Vence', formatShortDate(rec.expiryDate), true);
+
+  y += 1.5;
+  dashedLine(y);
+  y += 5;
+
+  // Caja tipo recibo para Nota / Perfil / Correo
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(8);
+  doc.setTextColor(15, 118, 110);
+  doc.text('DETALLES / ACCESO', margin, y);
+  y += 3;
+
+  doc.setFillColor(244, 247, 246);
+  doc.setDrawColor(200, 212, 209);
+  doc.setLineDashPattern([], 0);
+  doc.roundedRect(margin, y, contentW, noteBoxH, 1.8, 1.8, 'FD');
+
+  doc.setFont('courier', 'normal');
+  doc.setFontSize(8.5);
+  doc.setTextColor(25, 35, 33);
+  doc.text(wrappedNotes, margin + 3, y + 4.5);
+  y += noteBoxH + 5;
+
+  // Pie de ticket con muescas simuladas
+  dashedLine(y);
+  y += 4.5;
+  doc.setFont('helvetica', 'normal');
+  doc.setFontSize(7);
+  doc.setTextColor(115, 125, 123);
+  doc.text('Gracias por su preferencia', width / 2, y, { align: 'center' });
+  y += 3.5;
+  doc.text(rec.notified ? 'Estado: Avisado por WhatsApp' : 'Conserve este comprobante', width / 2, y, { align: 'center' });
+
   const slug = (rec.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  doc.save(`cuenta-${slug}-${rec.purchaseDate || todayYMD()}.pdf`);
-  showToast('PDF descargado');
-}	
+  doc.save(`ticket-${slug}-${rec.purchaseDate || todayYMD()}.pdf`);
+  showToast('Ticket PDF descargado');
+}
 
 
   // ---------- Browser Notifications ----------

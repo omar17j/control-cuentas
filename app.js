@@ -892,7 +892,7 @@
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(7);
-    doc.text('Comprobante de compra', width / 2, y, { align: 'center' });
+    doc.text('Control de cuentas', width / 2, y, { align: 'center' });
 
     const slug = (rec.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/g, '-');
     doc.save(`ticket-${slug}-${rec.purchaseDate || todayYMD()}.pdf`);

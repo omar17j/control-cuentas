@@ -637,6 +637,28 @@
     }
   }
 
+  async function deleteCalendarEvent(id) {
+    if (!navigator.onLine || !id) return;
+
+    try {
+      const resp = await fetch('/api/calendar-event', {
+        method: 'DELETE',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ id })
+      });
+
+      const data = await resp.json().catch(() => ({}));
+      if (!resp.ok) {
+        console.warn('calendar-event delete rechazado:', resp.status, data);
+        return;
+      }
+
+      console.info('Evento eliminado de Google Calendar:', data.eventId || data);
+    } catch (err) {
+      console.warn('Error de red en deleteCalendarEvent:', err);
+    }
+  }
+
   async function uploadLocalRecordsToCloud() {
     if (!state.supabase || !state.user) return;
     const candidates = state.records.filter((r) => !r.isDemo);
@@ -723,158 +745,159 @@
     downloadFile(filename, ics, 'text/calendar;charset=utf-8');
     showToast('Recordatorio (.ics) descargado');
   }
-function exportAccountPDF(rec) {
-  if (!window.jspdf || !window.jspdf.jsPDF) {
-    showToast('No se pudo cargar el generador de PDF (revisa tu conexión)');
-    return;
-  }
 
-  const { jsPDF } = window.jspdf;
-  const width = 80;
-  const margin = 5;
-  const contentW = width - margin * 2;
-
-  const cleanPdfText = (str) =>
-    String(str || '')
-      .normalize('NFD')
-      .replace(/[\u0300-\u036f]/g, '')
-      .replace(/[^\x20-\x7E\n\r]/g, ' ');
-
-  const serviceName = cleanPdfText(rec.accountName || 'SERVICIO').trim();
-  const spacedTitle = serviceName.toUpperCase().split('').join(' ');
-  const rawNotes = cleanPdfText(rec.notes || '').trim();
-  const hasNotes = rawNotes.length > 0;
-
-  let noteLines = hasNotes
-    ? rawNotes.split(/\r?\n/).map((l) => l.trim())
-    : [
-        `Fecha de Compra: ${cleanPdfText(formatShortDate(rec.purchaseDate) || rec.purchaseDate || '-')}`,
-        `Fecha de Vencimiento: ${cleanPdfText(formatShortDate(rec.expiryDate) || rec.expiryDate || '-')}`
-      ];
-
-  // Toma la primera línea escrita en Nota / Perfil / Correo como título centrado del recuadro
-  let boxCenteredLine = '';
-  if (hasNotes && noteLines.length > 0) {
-    const firstNonEmptyIdx = noteLines.findIndex((l) => l.length > 0);
-    if (firstNonEmptyIdx !== -1) {
-      boxCenteredLine = noteLines[firstNonEmptyIdx].toUpperCase();
-      noteLines = noteLines.slice(firstNonEmptyIdx + 1);
-      while (noteLines.length && noteLines[0] === '') {
-        noteLines.shift();
-      }
+  function exportAccountPDF(rec) {
+    if (!window.jspdf || !window.jspdf.jsPDF) {
+      showToast('No se pudo cargar el generador de PDF (revisa tu conexión)');
+      return;
     }
-  } else {
-    boxCenteredLine = serviceName.toUpperCase();
-  }
 
-  const probeDoc = new jsPDF({ unit: 'mm', format: [width, 260] });
-  probeDoc.setFont('courier', 'bold');
-  probeDoc.setFontSize(8.5);
-  const titleForTop =
-    probeDoc.getTextWidth(spacedTitle) <= contentW ? spacedTitle : serviceName.toUpperCase();
-  const wrappedTitle = probeDoc.splitTextToSize(titleForTop, contentW);
+    const { jsPDF } = window.jspdf;
+    const width = 80;
+    const margin = 5;
+    const contentW = width - margin * 2;
 
-  const wrappedBoxTitle = boxCenteredLine
-    ? probeDoc.splitTextToSize(boxCenteredLine, contentW - 5)
-    : [];
+    const cleanPdfText = (str) =>
+      String(str || '')
+        .normalize('NFD')
+        .replace(/[\u0300-\u036f]/g, '')
+        .replace(/[^\x20-\x7E\n\r]/g, ' ');
 
-  probeDoc.setFont('courier', 'normal');
-  probeDoc.setFontSize(8);
-  const wrappedBodyLines = noteLines.flatMap((line) =>
-    line.length ? probeDoc.splitTextToSize(line, contentW - 5) : ['']
-  );
+    const serviceName = cleanPdfText(rec.accountName || 'SERVICIO').trim();
+    const spacedTitle = serviceName.toUpperCase().split('').join(' ');
+    const rawNotes = cleanPdfText(rec.notes || '').trim();
+    const hasNotes = rawNotes.length > 0;
 
-  const noteBoxH = Math.max(
-    18,
-    wrappedBoxTitle.length * 4.6 + wrappedBodyLines.length * 4.2 + 9
-  );
-  const estimatedHeight = 68 + wrappedTitle.length * 4.5 + noteBoxH;
+    let noteLines = hasNotes
+      ? rawNotes.split(/\r?\n/).map((l) => l.trim())
+      : [
+          `Fecha de Compra: ${cleanPdfText(formatShortDate(rec.purchaseDate) || rec.purchaseDate || '-')}`,
+          `Fecha de Vencimiento: ${cleanPdfText(formatShortDate(rec.expiryDate) || rec.expiryDate || '-')}`
+        ];
 
-  const doc = new jsPDF({ unit: 'mm', format: [width, estimatedHeight] });
-  let y = 8;
+    // Toma la primera línea escrita en Nota / Perfil / Correo como título centrado del recuadro
+    let boxCenteredLine = '';
+    if (hasNotes && noteLines.length > 0) {
+      const firstNonEmptyIdx = noteLines.findIndex((l) => l.length > 0);
+      if (firstNonEmptyIdx !== -1) {
+        boxCenteredLine = noteLines[firstNonEmptyIdx].toUpperCase();
+        noteLines = noteLines.slice(firstNonEmptyIdx + 1);
+        while (noteLines.length && noteLines[0] === '') {
+          noteLines.shift();
+        }
+      }
+    } else {
+      boxCenteredLine = serviceName.toUpperCase();
+    }
 
-  const dashedLine = (posY) => {
-    doc.setDrawColor(0, 0, 0);
-    doc.setLineDashPattern([1.2, 1.2], 0);
-    doc.line(margin, posY, width - margin, posY);
-    doc.setLineDashPattern([], 0);
-  };
+    const probeDoc = new jsPDF({ unit: 'mm', format: [width, 260] });
+    probeDoc.setFont('courier', 'bold');
+    probeDoc.setFontSize(8.5);
+    const titleForTop =
+      probeDoc.getTextWidth(spacedTitle) <= contentW ? spacedTitle : serviceName.toUpperCase();
+    const wrappedTitle = probeDoc.splitTextToSize(titleForTop, contentW);
 
-  // Encabezado B/N
-  doc.setTextColor(0, 0, 0);
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(11);
-  doc.text('CUENTAS STREAMING', width / 2, y, { align: 'center' });
-  y += 4.5;
+    const wrappedBoxTitle = boxCenteredLine
+      ? probeDoc.splitTextToSize(boxCenteredLine, contentW - 5)
+      : [];
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7.5);
-  const folio = String(rec.id || '').slice(0, 8).toUpperCase() || 'LOCAL';
-  doc.text(`FOLIO #${folio} · ${rec.purchaseDate || todayYMD()}`, width / 2, y, { align: 'center' });
-  y += 3.5;
+    probeDoc.setFont('courier', 'normal');
+    probeDoc.setFontSize(8);
+    const wrappedBodyLines = noteLines.flatMap((line) =>
+      line.length ? probeDoc.splitTextToSize(line, contentW - 5) : ['']
+    );
 
-  dashedLine(y);
-  y += 5.5;
+    const noteBoxH = Math.max(
+      18,
+      wrappedBoxTitle.length * 4.6 + wrappedBodyLines.length * 4.2 + 9
+    );
+    const estimatedHeight = 68 + wrappedTitle.length * 4.5 + noteBoxH;
 
-  // Título superior centrado sin recortes
-  doc.setFont('courier', 'bold');
-  doc.setFontSize(8.5);
-  doc.text(wrappedTitle, width / 2, y, { align: 'center' });
-  y += wrappedTitle.length * 4.4 + 2.5;
+    const doc = new jsPDF({ unit: 'mm', format: [width, estimatedHeight] });
+    let y = 8;
 
-  // Cliente y monto
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(8);
-  doc.text(`Cliente: ${cleanPdfText(rec.clientName || '-')}`, margin, y);
-  y += 4.2;
-  if (rec.price) {
-    doc.text(`Monto: ${cleanPdfText(rec.price)}`, margin, y);
-    y += 4.2;
-  }
+    const dashedLine = (posY) => {
+      doc.setDrawColor(0, 0, 0);
+      doc.setLineDashPattern([1.2, 1.2], 0);
+      doc.line(margin, posY, width - margin, posY);
+      doc.setLineDashPattern([], 0);
+    };
 
-  dashedLine(y);
-  y += 4.5;
+    // Encabezado B/N
+    doc.setTextColor(0, 0, 0);
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    doc.text('CUENTAS STREAMING', width / 2, y, { align: 'center' });
+    y += 4.5;
 
-  // Recuadro B/N: primera línea de Nota / Perfil / Correo centrada, resto a la izquierda
-  doc.setFont('helvetica', 'bold');
-  doc.setFontSize(7.5);
-  doc.text('DETALLES / ACCESO', margin, y);
-  y += 2.2;
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7.5);
+    const folio = String(rec.id || '').slice(0, 8).toUpperCase() || 'LOCAL';
+    doc.text(`FOLIO #${folio} · ${rec.purchaseDate || todayYMD()}`, width / 2, y, { align: 'center' });
+    y += 3.5;
 
-  doc.setDrawColor(0, 0, 0);
-  doc.setLineWidth(0.35);
-  doc.rect(margin, y, contentW, noteBoxH);
+    dashedLine(y);
+    y += 5.5;
 
-  let textY = y + 5;
-
-  if (wrappedBoxTitle.length) {
+    // Título superior centrado sin recortes
     doc.setFont('courier', 'bold');
     doc.setFontSize(8.5);
-    doc.text(wrappedBoxTitle, width / 2, textY, { align: 'center' });
-    textY += wrappedBoxTitle.length * 4.5 + 2;
-  }
+    doc.text(wrappedTitle, width / 2, y, { align: 'center' });
+    y += wrappedTitle.length * 4.4 + 2.5;
 
-  doc.setFont('courier', 'normal');
-  doc.setFontSize(8);
-  wrappedBodyLines.forEach((line) => {
-    if (line !== '') {
-      doc.text(line, margin + 2.5, textY, { align: 'left' });
+    // Cliente y monto
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(8);
+    doc.text(`Cliente: ${cleanPdfText(rec.clientName || '-')}`, margin, y);
+    y += 4.2;
+    if (rec.price) {
+      doc.text(`Monto: ${cleanPdfText(rec.price)}`, margin, y);
+      y += 4.2;
     }
-    textY += 4.2;
-  });
 
-  y += noteBoxH + 5;
-  dashedLine(y);
-  y += 4.5;
+    dashedLine(y);
+    y += 4.5;
 
-  doc.setFont('helvetica', 'normal');
-  doc.setFontSize(7);
-  doc.text('Comprobante de compra', width / 2, y, { align: 'center' });
+    // Recuadro B/N: primera línea de Nota / Perfil / Correo centrada, resto a la izquierda
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(7.5);
+    doc.text('DETALLES / ACCESO', margin, y);
+    y += 2.2;
 
-  const slug = (rec.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/g, '-');
-  doc.save(`ticket-${slug}-${rec.purchaseDate || todayYMD()}.pdf`);
-  showToast('Ticket PDF descargado');
-}
+    doc.setDrawColor(0, 0, 0);
+    doc.setLineWidth(0.35);
+    doc.rect(margin, y, contentW, noteBoxH);
+
+    let textY = y + 5;
+
+    if (wrappedBoxTitle.length) {
+      doc.setFont('courier', 'bold');
+      doc.setFontSize(8.5);
+      doc.text(wrappedBoxTitle, width / 2, textY, { align: 'center' });
+      textY += wrappedBoxTitle.length * 4.5 + 2;
+    }
+
+    doc.setFont('courier', 'normal');
+    doc.setFontSize(8);
+    wrappedBodyLines.forEach((line) => {
+      if (line !== '') {
+        doc.text(line, margin + 2.5, textY, { align: 'left' });
+      }
+      textY += 4.2;
+    });
+
+    y += noteBoxH + 5;
+    dashedLine(y);
+    y += 4.5;
+
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(7);
+    doc.text('Comprobante de compra', width / 2, y, { align: 'center' });
+
+    const slug = (rec.clientName || 'cliente').toLowerCase().replace(/[^a-z0-9]+/g, '-');
+    doc.save(`ticket-${slug}-${rec.purchaseDate || todayYMD()}.pdf`);
+    showToast('Ticket PDF descargado');
+  }
 
   // ---------- Browser Notifications ----------
   function maybeNotifyPendingReminders() {
@@ -1007,10 +1030,9 @@ function exportAccountPDF(rec) {
                 </div>
                 <h3 class="client-name">${escapeHtml(rec.clientName)}</h3>
                 <div class="client-meta">
-  		<span class="tabular-nums">${escapeHtml(displayPhone(rec.phone))}</span>
-		</div>
-		${rec.notes ? `<div class="client-meta client-notes">${escapeHtml(rec.notes)}</div>` : ''}
+                  <span class="tabular-nums">${escapeHtml(displayPhone(rec.phone))}</span>
                 </div>
+                ${rec.notes ? `<div class="client-meta client-notes">${escapeHtml(rec.notes)}</div>` : ''}
               </div>
               <span class="badge ${badgeClass}">${escapeHtml(status.label)}</span>
             </div>
@@ -1055,12 +1077,12 @@ function exportAccountPDF(rec) {
                 </svg>
                 <span class="hide-mobile">Alerta</span>
               </button>
-	      <button type="button" data-action="pdf" data-id="${escapeHtml(rec.id)}" class="btn btn-sm" title="Descargar comprobante en PDF">
-  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
-    <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
-  </svg>
-  <span class="hide-mobile">PDF</span>
-</button>
+              <button type="button" data-action="pdf" data-id="${escapeHtml(rec.id)}" class="btn btn-sm" title="Descargar comprobante en PDF">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                  <path d="M14 2H6a2 2 0 0 0-2 2v16a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="16" y1="13" x2="8" y2="13"/><line x1="16" y1="17" x2="8" y2="17"/>
+                </svg>
+                <span class="hide-mobile">PDF</span>
+              </button>
 
               <div class="card-actions-right">
                 <button
@@ -1275,11 +1297,11 @@ function exportAccountPDF(rec) {
         const slug = rec.clientName.toLowerCase().replace(/[^a-z0-9]+/g, '-');
         exportICS([rec], `recordatorio-${slug}.ics`);
         return;
-      	}
+      }
       if (action === 'pdf') {
-	  exportAccountPDF(rec);
-	  return;
-	}
+        exportAccountPDF(rec);
+        return;
+      }
       if (action === 'toggle-notified') {
         rec.notified = !rec.notified;
         saveLocalRecords();
@@ -1320,6 +1342,7 @@ function exportAccountPDF(rec) {
         render();
         showToast('Cuenta eliminada');
         await deleteRecordCloud(id);
+        await deleteCalendarEvent(id);
       }
     });
 
